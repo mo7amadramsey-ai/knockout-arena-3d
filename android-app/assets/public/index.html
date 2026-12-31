@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>ساحة الدفع 3D — لعب جماعي عبر الهوت سبوت</title>
+  <meta name="description" content="لعبة ثلاثية الأبعاد مسلية للعب مع الأصدقاء عبر سيرفر محلي (هوت سبوت) بدون إنترنت" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23ff5f49'/%3E%3Ccircle cx='32' cy='32' r='19' fill='%23fff7e8'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%230f9d90'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Live 3D Arena Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Projected 3D Name Tags, Emotes & Crown Indicators -->
+  <div id="labels-layer" aria-hidden="true"></div>
+
+  <!-- Flash / Screen Vignette & Floating Notifications -->
+  <div id="toast-layer" aria-live="polite"></div>
+
+  <!-- Persistent Top-Left Utility Controls -->
+  <div id="util-bar">
+    <button id="btn-sound" class="icon-btn" type="button" title="تشغيل / كتم الصوت" aria-label="الصوت">🔊</button>
+    <button id="btn-qr" class="icon-btn" type="button" title="عرض رابط الهوت سبوت ورمز QR" aria-label="رمز QR">📱</button>
+    <button id="btn-touch-toggle" class="icon-btn" type="button" title="إظهار / إخفاء أزرار اللمس" aria-label="تحكم اللمس">🎮</button>
+    <button id="btn-back-lobby" class="icon-btn hidden" type="button" title="العودة إلى اللوبي" aria-label="اللوبي">🏠</button>
+  </div>
+
+  <!-- 1. Join Screen (overlays live rotating 3D arena) -->
+  <section id="join-screen" class="overlay-screen">
+    <div class="join-card glass-panel">
+      <div class="brand-header">
+        <h1>ساحة الدفع <span class="badge-3d">3D</span></h1>
+        <p class="subtitle">شغّل الهوت سبوت، ادعُ أصدقاءك، وادفعهم خارج الساحة!</p>
+      </div>
+
+      <form id="join-form" class="join-form">
+        <div class="field-group">
+          <label for="player-name">اسمك في الساحة</label>
+          <input id="player-name" type="text" maxlength="16" placeholder="مثال: أحمد" autocomplete="nickname" required />
+        </div>
+
+        <div class="field-group">
+          <span class="field-label">اختر لونك</span>
+          <div id="color-picker" class="color-picker"></div>
+        </div>
+
+        <div class="field-group">
+          <span class="field-label">اختر قبعتك</span>
+          <div id="hat-picker" class="hat-picker"></div>
+        </div>
+
+        <button id="btn-join" type="submit" class="btn-primary btn-lg">
+          دخول الساحة 🚀
+        </button>
+      </form>
+
+      <div class="join-hotspot-strip" id="join-hotspot-strip">
+        <img id="join-qr-mini" alt="QR" class="qr-mini hidden" />
+        <div class="hotspot-meta">
+          <span class="hotspot-label">رابط اللعب المحلي للأصدقاء:</span>
+          <code id="join-url-text">جاري الكشف...</code>
+        </div>
+        <button id="btn-copy-join-url" type="button" class="btn-chip">نسخ</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Lobby Screen (keeps center of 3D arena open!) -->
+  <section id="lobby-screen" class="hidden">
+    <div class="lobby-top glass-panel">
+      <div class="lobby-title-row">
+        <span class="lobby-logo">ساحة الدفع 3D</span>
+        <span id="host-badge" class="status-pill">بانتظار المضيف</span>
+      </div>
+
+      <div id="host-controls" class="host-controls hidden">
+        <div class="segmented" role="group" aria-label="وضع اللعب">
+          <button type="button" id="mode-elim" class="seg-btn active">🏆 الإقصاء</button>
+          <button type="button" id="mode-crown" class="seg-btn">👑 تاج الملك</button>
+        </div>
+
+        <button type="button" id="btn-sweeper" class="btn-chip active">
+          العارضة الدوارة: <strong id="sweeper-state">تعمل</strong>
+        </button>
+
+        <div class="bot-stepper">
+          <span>بوتات:</span>
+          <button type="button" id="btn-bot-minus" class="step-btn" aria-label="إزالة بوت">−</button>
+          <strong id="bot-count">0</strong>
+          <button type="button" id="btn-bot-plus" class="step-btn" aria-label="إضافة بوت">+</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="lobby-players glass-panel">
+      <div class="panel-heading">
+        <h2>اللاعبون</h2>
+        <span id="player-count-badge" class="count-pill">0</span>
+      </div>
+      <ul id="lobby-player-list" class="player-list"></ul>
+      <div class="lobby-profile-mini">
+        <button type="button" id="btn-open-qr-lobby" class="btn-secondary btn-full">
+          📲 دعوة الأصدقاء (QR)
+        </button>
+      </div>
+    </aside>
+
+    <div class="lobby-bottom">
+      <button type="button" id="btn-start-match" class="btn-primary btn-xl hidden">
+        ابدأ المباراة الآن! 🔥
+      </button>
+      <div id="guest-wait-pill" class="glass-panel guest-wait">
+        بانتظار المضيف لبدء الجولة...
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Active Match HUD -->
+  <section id="hud-screen" class="hidden">
+    <div id="hud-top-center" class="glass-panel hud-pill">
+      <div class="hud-stat">
+        <span class="hud-k" id="hud-mode-label">الإقصاء</span>
+        <span class="hud-v" id="hud-round-text">الجولة 1</span>
+      </div>
+      <div class="hud-divider"></div>
+      <div class="hud-stat">
+        <span class="hud-k" id="hud-sub-label">الأحياء</span>
+        <span class="hud-v" id="hud-sub-value">0</span>
+      </div>
+      <div class="hud-divider"></div>
+      <div class="hud-stat">
+        <span class="hud-k">الوقت</span>
+        <span class="hud-v" id="hud-timer">00:00</span>
+      </div>
+    </div>
+
+    <aside id="hud-scoreboard" class="glass-panel hud-scoreboard">
+      <ul id="hud-score-list"></ul>
+    </aside>
+
+    <div id="hud-banner" class="hud-banner hidden"></div>
+
+    <div id="countdown-display" class="countdown-display hidden">3</div>
+
+    <div id="spectator-banner" class="glass-panel spectator-banner hidden">
+      👀 تشاهد الآن — ستنضم في الجولة القادمة
+    </div>
+
+    <!-- Quick Emote Bar -->
+    <div id="emote-bar" class="emote-bar">
+      <button type="button" class="emote-btn" data-emoji="😂">😂</button>
+      <button type="button" class="emote-btn" data-emoji="🔥">🔥</button>
+      <button type="button" class="emote-btn" data-emoji="😎">😎</button>
+      <button type="button" class="emote-btn" data-emoji="😱">😱</button>
+      <button type="button" class="emote-btn" data-emoji="👏">👏</button>
+    </div>
+
+    <!-- Desktop Control Hint -->
+    <div id="desktop-hints" class="desktop-hints glass-panel">
+      <span><kbd>WASD</kbd> أو الأسهم: حركة</span>
+      <span><kbd>Space</kbd>: قفز</span>
+      <span><kbd>Shift</kbd> أو نقر: دفع سريع</span>
+    </div>
+
+    <!-- Touch / Mobile Controls -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <div id="joystick-zone" class="joystick-zone" aria-label="عصا التحكم">
+        <div id="joystick-base" class="joystick-base">
+          <div id="joystick-thumb" class="joystick-thumb"></div>
+        </div>
+      </div>
+      <div class="action-buttons">
+        <button id="btn-touch-dash" class="touch-btn dash-btn" type="button">
+          <span class="touch-btn-label">دفع</span>
+          <span class="touch-btn-sub">⚡</span>
+          <span id="dash-cd-fill" class="cd-fill"></span>
+        </button>
+        <button id="btn-touch-jump" class="touch-btn jump-btn" type="button">
+          <span class="touch-btn-label">قفز</span>
+          <span class="touch-btn-sub">▲</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Round / Match End Overlay -->
+  <section id="result-screen" class="overlay-screen hidden">
+    <div class="result-card glass-panel">
+      <div id="result-crown-icon" class="result-icon">🏆</div>
+      <h2 id="result-title">انتهت الجولة!</h2>
+      <p id="result-subtitle" class="result-winner">—</p>
+      <ol id="result-ranking" class="result-ranking"></ol>
+      <div id="result-actions" class="result-actions hidden">
+        <button type="button" id="btn-play-again" class="btn-primary btn-lg">جولة جديدة 🔥</button>
+        <button type="button" id="btn-result-lobby" class="btn-secondary btn-lg">العودة للوبي</button>
+      </div>
+      <p id="result-auto-msg" class="result-auto-msg hidden">الجولة القادمة تبدأ بعد لحظات...</p>
+    </div>
+  </section>
+
+  <!-- 5. Hotspot QR Modal -->
+  <div id="qr-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+    <div class="modal-card glass-panel">
+      <button type="button" id="btn-close-qr" class="modal-close" aria-label="إغلاق">✕</button>
+      <h2 id="qr-modal-title">ادعُ أصدقاءك عبر الهوت سبوت</h2>
+      <p class="modal-desc">خلّي أصدقاءك يتصلون بنفس شبكة الهوت سبوت، ثم يمسحون الرمز أو يفتحون الرابط في المتصفح:</p>
+      <div class="qr-frame">
+        <img id="modal-qr-img" alt="رمز QR للدخول" />
+      </div>
+      <div class="url-copy-row">
+        <code id="modal-primary-url">http://...</code>
+        <button type="button" id="btn-copy-modal-url" class="btn-primary">نسخ الرابط</button>
+      </div>
+      <div id="modal-extra-urls" class="extra-urls"></div>
+      <p class="offline-note">✅ تعمل 100% بدون إنترنت بعد تشغيل السيرفر المحلي</p>
+    </div>
+  </div>
+
+  <!-- Local Offline QR Generator, Native WebSocket Bridge & App Modules -->
+  <script src="/js/qrcode-bundle.js"></script>
+  <script src="/js/ws-bridge.js"></script>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

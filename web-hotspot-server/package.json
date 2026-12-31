@@ -1,0 +1,17 @@
+{
+  "name": "hotspot-3d-arena",
+  "version": "1.0.0",
+  "description": "لعبة جماعية ثلاثية الأبعاد للعب عبر الهوت سبوت بدون إنترنت - Knockout Arena 3D",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": ["3d", "multiplayer", "hotspot", "lan", "threejs", "socketio", "game"],
+  "type": "commonjs",
+  "dependencies": {
+    "express": "^5.1.0",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1",
+    "three": "^0.188.0"
+  }
+}
